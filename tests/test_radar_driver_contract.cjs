@@ -13,3 +13,7 @@ assert.throws(()=>c.validate({...p,items:items.slice(1)},req));assert.throws(()=
 items[0].status='reviewed';items[0].events=[{category:'政策',novelty:'新增',timing:'同日未知',evidence:'线索',fact:'合成',mechanism:'合成',sources:[{name:'来源',date:'2026-11-28',url:'https://example.org/'}]}];
 assert.throws(()=>c.validate(p,req));items[0].events[0].sources[0].date='2026-11-27';assert(c.validate(p,req).complete);items[0].events[0].sources[0].url='javascript:alert(1)';assert.throws(()=>c.validate(p,req));
 console.log('Driver contract: full candidate union, minimal export, no mutation, full identity/coverage and source cutoff checks passed');
+
+items[0].events[0].sources[0].url='https://example.org/';items[0].events[0].sources[0].date='2026-11-27 17:18';assert.throws(()=>c.validate(p,req));items[0].events[0].sources[0].date='2026-11-27 09:30';assert(c.validate(p,req).complete);
+items[0].events[0].sources[0].date='2026-11-00';assert.throws(()=>c.validate(p,req));items[0].events[0].sources[0].date='2026-11-27';
+globalThis.NorthstarDriverContract=c;const d=require('../radar-drivers.js');assert(d.install(p,data,req.snapshotHash));assert.equal(d.activePacket(data).schema,2);assert.equal(d.forIndustry(data,'L1',data.levels.L1[0]).code,'B');d.reset();assert.equal(d.activePacket(data).schema,1);assert.equal(d.forIndustry(data,'L1',data.levels.L1[0]),null);assert.equal(d.install(p,data,'b'.repeat(64)),false);console.log('Driver sidecar stale identity reset and intraday source cutoff passed');

@@ -51,7 +51,7 @@
    if(d.install(p,plain,hash))showFrame();
   }catch(_){/* independent research failure: preserve authenticated market view */}finally{clearTimeout(timer)}
  }
- function clearView(){byId('radarContent').replaceChildren();lastCipher=null;}
+ function clearView(){byId('radarContent').replaceChildren();lastCipher=null;driverEpoch++;window.NorthstarRadarDrivers?.reset?.();}
  function settings(open){byId('radarSettings').hidden=!open;byId('settingsToggle').setAttribute('aria-expanded',String(open));}
  function dateText(d){return d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6)}
  async function refresh(force=false){
@@ -69,7 +69,7 @@
      const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode('northstar-radar-v1:'+q.asof),tagLength:128},key,decode(q.ciphertext));
      return window.NorthstarRadarView.extract(new TextDecoder().decode(raw),q.asof);
     },
-    show:(d,q)=>{if(t!==epoch||asof&&q.asof<asof)return;const changed=lastCipher!==q.ciphertext;plain=d;asof=q.asof;lastCipher=q.ciphertext;if(changed||!byId('radarContent').children.length)showFrame();loadDrivers(q,t)},
+    show:(d,q)=>{if(t!==epoch||asof&&q.asof<asof)return;const changed=lastCipher!==q.ciphertext;if(changed)window.NorthstarRadarDrivers?.reset?.();plain=d;asof=q.asof;lastCipher=q.ciphertext;if(changed||!byId('radarContent').children.length)showFrame();loadDrivers(q,t)},
     notify:dateStatus
    });
   }catch(e){if(t===epoch)setStatus((plain?'已保留 '+dateText(asof)+' 快照；':'')+e.message)}

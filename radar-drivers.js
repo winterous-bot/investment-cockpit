@@ -146,6 +146,7 @@
   ]
 };
  let dynamic=null;
+ function reset(){dynamic=null}
  function activePacket(data){return dynamic?.marketDay===data?.asof?dynamic:packet}
  function install(p,data,hash){
   const c=root.NorthstarDriverContract;if(!c||p?.snapshotHash!==hash)return false;
@@ -161,5 +162,5 @@
  }
  function rows(data,level){return (data?.levels?.[level]||[]).filter(x=>forIndustry(data,level,x));}
  function safeURL(s){try{const u=new URL(s);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null}catch(_){return null}}
- const api={packet,activePacket,install,forIndustry,rows,safeURL};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.NorthstarRadarDrivers=api;
+ const api={packet,activePacket,install,reset,forIndustry,rows,safeURL};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.NorthstarRadarDrivers=api;
 })(typeof window!=='undefined'?window:globalThis);

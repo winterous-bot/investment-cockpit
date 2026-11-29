@@ -84,8 +84,8 @@
    list.replaceChildren();
    if(mode==='drivers'){
     const s=e('section',undefined,'radar-panel');s.append(e('h2','热点驱动研究'),e('p',drivers?.activePacket(data).coverage||'研究数据暂不可用','radar-muted'));
-    const reviewed=drivers?.rows(data,level)||[];
-    s.append(e('p','当前行情匹配研究 '+reviewed.length+' / '+a.length+' 个行业；未覆盖行业不作归因。','radar-muted'));
+    const reviewed=drivers?.rows(data,level)||[],candidateCount=root.NorthstarDriverContract?.cohort(data).filter(x=>x.level===level).length??a.length,done=reviewed.filter(x=>drivers.forIndustry(data,level,x)?.status!=='unresearched').length;
+    s.append(e('p','本层热点已研究 '+done+' / '+candidateCount+'；全部行业 '+a.length+'；未覆盖行业不作归因。','radar-muted'));
     if(reviewed.length)reviewed.forEach(x=>s.append(card(x)));else s.append(e('p','本行情日期及层级暂无匹配研究；请勿沿用旧研究。','radar-empty'));
     list.append(s);host.dataset.level=level;host.dataset.mode=mode;return;
    }

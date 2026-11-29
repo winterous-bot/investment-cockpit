@@ -4,7 +4,7 @@ import contract from '../radar-driver-contract.js';
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const REPO='winterous-bot/investment-research-private',API='https://api.github.com/repos/'+REPO;
 const requestPath='research/radar/daily/request.json';
-const token=process.env.RADAR_RESEARCH_REPO_TOKEN,key=process.env.RADAR_KEY;
+const token=process.env.RADAR_RESEARCH_REPO_TOKEN;let key=process.env.RADAR_KEY;
 function need(x,m){if(!x)throw Error(m)}
 function open(q,aad){need(q.version===1&&/^\d{8}$/.test(q.asof)&&typeof q.ciphertext==='string'&&q.ciphertext.length<=10000000,'cipher format');const b=Buffer.from(q.ciphertext,'base64'),iv=Buffer.from(q.iv,'base64');need(iv.length===12&&b.length>=16,'cipher shape');const d=createDecipheriv('aes-256-gcm',Buffer.from(key,'hex'),iv);d.setAAD(Buffer.from(aad+q.asof));d.setAuthTag(b.subarray(-16));return Buffer.concat([d.update(b.subarray(0,-16)),d.final()]).toString('utf8')}
 function seal(p){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',Buffer.from(key,'hex'),iv);c.setAAD(Buffer.from('northstar-radar-drivers-v1:'+p.marketDay));const b=Buffer.concat([c.update(JSON.stringify(p),'utf8'),c.final(),c.getAuthTag()]);return {version:1,asof:p.marketDay,iv:iv.toString('base64'),ciphertext:b.toString('base64')}}
@@ -28,11 +28,23 @@ async function run(){
  else need(JSON.stringify(old.value)===JSON.stringify(req),'request identity conflict');
  const result=await get('research/radar/daily/result-'+req.marketDay+'.json');
  if(!result||result.value.snapshotHash!==req.snapshotHash){console.log('Awaiting matching AI research.');return}
- const p=contract.validate(result.value,req);
+ const p=contract.validate(result.value,req);need(p.reviewDay<=today,'future review');
  // Never replace an already complete packet with partial or an older review for the same snapshot.
  let prior=null;try{prior=JSON.parse(readFileSync('data/radar_drivers.enc.json','utf8'))}catch{}
  if(prior){need(prior.asof<=q.asof,'driver rollback');if(prior.asof===q.asof){const oldp=JSON.parse(open(prior,'northstar-radar-drivers-v1:'));if(oldp.snapshotHash===p.snapshotHash){const count=x=>x.items.filter(z=>z.status!=='unresearched').length;if(count(oldp)>count(p)||JSON.stringify(oldp)===JSON.stringify(p)){console.log('Preserve prior equal or more complete driver research.');return}}}}
  writeFileSync(process.env.RUNNER_TEMP+'/radar_drivers.enc.json',JSON.stringify(seal(p)));
  console.log('Validated encrypted research: '+p.items.filter(x=>x.status!=='unresearched').length+'/'+p.items.length+'; no market API requests.');
 }
-run().catch(e=>{console.error('Driver exchange failed: '+e.message);process.exitCode=1});
+if(process.argv[2]==='--test'){
+ const assert=(await import('node:assert/strict')).default;
+ key=randomBytes(32).toString('hex');
+ const p={marketDay:'20261127',items:[],snapshotHash:'a'.repeat(64)},q=seal(p);
+ assert.deepEqual(JSON.parse(open(q,'northstar-radar-drivers-v1:')),p);
+ assert.throws(()=>open(q,'northstar-radar-v1:'));
+ assert.throws(()=>open({...q,asof:'20261128'},'northstar-radar-drivers-v1:'));
+ const b=Buffer.from(q.ciphertext,'base64');b[0]^=1;assert.throws(()=>open({...q,ciphertext:b.toString('base64')},'northstar-radar-drivers-v1:'));
+ const webkey=await crypto.subtle.importKey('raw',Buffer.from(key,'hex'),'AES-GCM',false,['decrypt']);
+ const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:Buffer.from(q.iv,'base64'),additionalData:Buffer.from('northstar-radar-drivers-v1:'+q.asof),tagLength:128},webkey,Buffer.from(q.ciphertext,'base64'));
+ assert.deepEqual(JSON.parse(new TextDecoder().decode(raw)),p);
+ console.log('Driver encryption: round trip, WebCrypto, date/domain binding and tamper rejection passed');
+}else run().catch(()=>{console.error('Driver exchange failed; no plaintext or secret logged. Check private token permissions, audit date and schema.');process.exitCode=1});

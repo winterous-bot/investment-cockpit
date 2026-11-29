@@ -2,7 +2,7 @@
 /* Shared deterministic cohort + strict review packet validation. No prices exported. */
 (function(root){
  const states=new Set(['启动','主升','过热','退潮']), signals=new Set(['量价前兆','排名跃升','关注度异动','扩散增强','扩散收窄','放量下跌','放量相对弱势']);
- const ok=x=>typeof x==='number'&&Number.isFinite(x), date=x=>typeof x==='string'&&/^\d{8}$/.test(x);
+ const ok=x=>typeof x==='number'&&Number.isFinite(x), date=x=>{if(typeof x!=='string'||!/^\d{8}$/.test(x))return false;const s=x.slice(0,4)+'-'+x.slice(4,6)+'-'+x.slice(6),t=new Date(s+'T00:00:00Z');return Number.isFinite(+t)&&t.toISOString().slice(0,10)===s};
  const str=(x,n)=>typeof x==='string'&&x.length>0&&x.length<=n;
  const need=(v,m)=>{if(!v)throw Error(m)};
  function cohort(d){
@@ -18,7 +18,7 @@
  }
  function safeURL(x){try{const u=new URL(x);return u.protocol==='https:'&&!u.username&&!u.password&&x.length<=2048?u.href:null}catch{return null}}
  function validate(p,req){
-  need(p&&p.schema===2&&p.marketDay===req.marketDay&&p.snapshotHash===req.snapshotHash&&date(p.reviewDay)&&p.reviewDay>=p.marketDay&&p.mode==='scheduled_review','review identity');
+  need(p&&p.schema===2&&p.marketDay===req.marketDay&&/^[0-9a-f]{64}$/.test(req.snapshotHash)&&p.snapshotHash===req.snapshotHash&&date(p.reviewDay)&&p.reviewDay>=p.marketDay&&p.mode==='scheduled_review','review identity');
   need(Array.isArray(p.items)&&p.items.length===req.cohort.length,'coverage mismatch');
   const ids=new Map(req.cohort.map(x=>[x.level+':'+x.code,x.name])),seen=new Set();
   const clean=[];
@@ -29,7 +29,7 @@
    const evs=x.events.map(e=>{
     need(['category','novelty','timing','evidence','fact','mechanism'].every(k=>str(e[k],k==='fact'||k==='mechanism'?800:180)),'event fields');
     need(Array.isArray(e.sources)&&e.sources.length>0&&e.sources.length<=5,'source count');
-    const sources=e.sources.map(s=>{need(str(s.name,150)&&safeURL(s.url)&&typeof s.date==='string'&&/^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?$/.test(s.date)&&s.date.slice(0,10).replaceAll('-','')<=p.marketDay,'source date/link');return {name:s.name,url:safeURL(s.url),date:s.date}});
+    const sources=e.sources.map(s=>{need(str(s.name,150)&&safeURL(s.url)&&typeof s.date==='string'&&/^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?$/.test(s.date)&&date(s.date.slice(0,10).replaceAll('-',''))&&s.date.slice(0,10).replaceAll('-','')<=p.marketDay&&(!s.date.slice(11)||(/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s.date.slice(11))&&(s.date.slice(0,10).replaceAll('-','')<p.marketDay||s.date.slice(11)<='15:00'))),'source date/link');return {name:s.name,url:safeURL(s.url),date:s.date}});
     return {category:e.category,novelty:e.novelty,timing:e.timing,evidence:e.evidence,fact:e.fact,mechanism:e.mechanism,sources};
    });
    clean.push({level:x.level,code:x.code,name:x.name,status:x.status,summary:x.summary,judgment:x.judgment,risk:x.risk,watch:x.watch,events:evs});

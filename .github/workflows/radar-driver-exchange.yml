@@ -26,6 +26,7 @@ jobs:
           node-version: '22'
       - run: |
           node --check scripts/radar-driver-exchange.mjs
+          node scripts/radar-driver-exchange.mjs --test
           node tests/test_radar_driver_contract.cjs
           node tests/test_radar_view.cjs
           node tests/test_radar_fixed_key.cjs
