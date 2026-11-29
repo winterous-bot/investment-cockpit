@@ -1,7 +1,8 @@
 name: Radar driver research exchange
 on:
   schedule:
-    # Beijing 23:15 weekdays; 07:15 Mon-Sat recovery / publish.
+    # Beijing 22:25 prepare candidate request before 23:10 AI review; 23:15 and 07:15 recovery / publish.
+    - cron: '25 14 * * 1-5'
     - cron: '15 15 * * 1-5'
     - cron: '15 23 * * 0-5'
   workflow_dispatch:
