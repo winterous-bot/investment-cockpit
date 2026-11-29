@@ -1,7 +1,7 @@
 'use strict';
 /* View consumes authenticated JSON only; never executes HTML from the encrypted report. */
 (function(root){
- const modes=[['discover','机会发现'],['strong','强势行业'],['breadth','扩散变化'],['risk','退潮警戒'],['all','全部行业']];
+ const modes=[['discover','机会发现'],['strong','强势行业'],['breadth','扩散变化'],['risk','退潮警戒'],['drivers','驱动研究'],['all','全部行业']];
  const valid=x=>typeof x==='number'&&Number.isFinite(x), val=x=>valid(x)?x:-Infinity;
  const flags=x=>Array.isArray(x.flags)?x.flags:[];
  const has=(x,f)=>flags(x).includes(f);
@@ -46,9 +46,22 @@
    for(const x of items){const row=e('div',undefined,'radar-stock');row.append(e('b',x.name+' '+x.code),e('span','5日 '+pct(x.r5)+' · 20日 '+pct(x.r20),'radar-muted'),e('span','相对行业 '+pct(x.rs5)+' · 成交额 '+ratio(x.amount_ratio),'radar-muted'));const add=root.NorthstarWatchlistLink?.addButton(x,e);if(add)row.append(add);sec.append(row)}
    return sec;
   }
+  const drivers=root.NorthstarRadarDrivers;
+  function driverPanel(x){
+   const sec=e('section',undefined,'radar-panel radar-driver-panel');sec.append(e('h3','热点驱动研究'));
+   const hit=drivers?.forIndustry(data,level,x);
+   if(!hit){sec.append(e('p','本行业、本行情日期尚未完成驱动研究；不代表没有驱动。','radar-muted'));return sec}
+   sec.append(e('p','行情 2026-11-27 · 研究 2026-11-29 · 单次人工辅助AI扫描','radar-muted'),e('b',hit.judgment),e('p',hit.summary));
+   for(const ev of hit.events){
+    const item=e('article',undefined,'radar-driver-event');item.append(e('h3',ev.category),e('div',ev.novelty+' · '+ev.evidence,'radar-tag'),e('p',ev.fact),e('p','传导推断：'+ev.mechanism),e('p','时序：'+ev.timing,'radar-muted'));
+    for(const s of ev.sources){const url=drivers.safeURL(s.url);if(!url)continue;const link=e('a',s.name+' · '+s.date,'radar-driver-link');link.href=url;link.target='_blank';link.rel='noopener noreferrer';item.append(link)}
+    sec.append(item);
+   }
+   sec.append(e('p','反向证据／风险：'+hit.risk,'radar-driver-risk'),e('p','后续验证：'+hit.watch),e('p','事后关联研究，不证明因果、不构成买卖信号。','radar-muted'));return sec;
+  }
   function open(x){
    content.replaceChildren(e('h2',x.name+' · '+x.stage),e('p',flags(x).join(' · ')||'暂无观察标记','radar-muted'));
-   const grid=e('div',undefined,'radar-metrics');grid.append(metric('5日涨幅',pct(x.r5)),metric('5日超额',pct(x.rs5)),metric('20日涨幅',pct(x.r20)),metric('关注度',ratio(x.attention)),metric('排名改善',pp(x.rank_move)),metric('广度变化',pp(change(x))),metric('上涨比例',pct(x.breadth?.rising5,false)),metric('当前名次','#'+x.rank));content.append(grid);
+   const grid=e('div',undefined,'radar-metrics');grid.append(metric('5日涨幅',pct(x.r5)),metric('5日超额',pct(x.rs5)),metric('20日涨幅',pct(x.r20)),metric('关注度',ratio(x.attention)),metric('排名改善',pp(x.rank_move)),metric('广度变化',pp(change(x))),metric('上涨比例',pct(x.breadth?.rising5,false)),metric('当前名次','#'+x.rank));content.append(grid,driverPanel(x));
    const t=e('section',undefined,'radar-panel');t.append(e('h3','最近20个交易日的强度轨迹'),e('p','排名分位越接近0越强；日期从左至右。','radar-muted'));
    const arr=Array.isArray(x.timeline)?x.timeline:[],ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 320 110');svg.setAttribute('width','100%');svg.setAttribute('aria-label','20日排名分位走势');
    let path='',ongoing=false;arr.forEach((v,i)=>{if(!valid(v.rank_pct)){ongoing=false;return}path+=(ongoing?' L':' M')+(10+i*300/Math.max(1,arr.length-1))+' '+(10+v.rank_pct*85);ongoing=true});const line=document.createElementNS(ns,'path');line.setAttribute('d',path);line.setAttribute('stroke','#83ced5');line.setAttribute('stroke-width','2.5');line.setAttribute('fill','none');svg.append(line);t.append(svg);
@@ -60,7 +73,7 @@
   function card(x){
    const b=e('button',undefined,'radar-industry');b.type='button';b.onclick=()=>open(x);const top=e('div',undefined,'radar-row');const name=e('div');name.append(e('b',x.name),e('span',' #'+x.rank+' · '+x.stage,'radar-muted'));top.append(name,e('strong',pct(x.r5),x.r5>0?'radar-up':x.r5<0?'radar-down':''));b.append(top);
    const tags=e('div',undefined,'radar-tags');flags(x).forEach(f=>tags.append(e('span',f,'radar-tag')));if(tags.childNodes.length)b.append(tags);
-   const grid=e('div',undefined,'radar-metrics');grid.append(metric('关注度',ratio(x.attention)),metric('排名改善',pp(x.rank_move)),metric('广度变化',pp(change(x))));b.append(grid);return b;
+   const grid=e('div',undefined,'radar-metrics');grid.append(metric('关注度',ratio(x.attention)),metric('排名改善',pp(x.rank_move)),metric('广度变化',pp(change(x))));b.append(grid);const hit=drivers?.forIndustry(data,level,x);if(hit)b.append(e('p','候选驱动：'+hit.summary,'radar-driver-summary'));return b;
   }
   function render(){
    levels.replaceChildren(button('二级细分',()=>{level='L2';query='';search.value='';render()},level==='L2'),button('一级行业',()=>{level='L1';query='';search.value='';render()},level==='L1'));
@@ -68,7 +81,15 @@
    search.hidden=mode!=='all';const a=data.levels[level],h=data.breadth_health||{};
    coverage.textContent='覆盖 '+a.length+' 个行业 · 广度有效 '+a.filter(x=>x.breadth).length+' · '+(h.status==='ok'?'数据已验证':'广度数据可能不完整');
    const items=mode==='all'&&query?a.filter(x=>x.name.includes(query)||x.code.includes(query)):a;
-   list.replaceChildren();for(const g of groups(items,mode)){const s=e('section',undefined,'radar-panel');const heading=e('div',undefined,'radar-row');heading.append(e('h2',g.title),e('span',g.rows.length+'项','radar-muted'));s.append(heading,e('p',g.note,'radar-muted'));if(!g.rows.length)s.append(e('p','暂无符合条件行业','radar-empty'));else g.rows.forEach(x=>s.append(card(x)));list.append(s)}
+   list.replaceChildren();
+   if(mode==='drivers'){
+    const s=e('section',undefined,'radar-panel');s.append(e('h2','热点驱动研究 · 单次验收'),e('p',drivers?.packet.coverage||'研究数据暂不可用','radar-muted'));
+    const reviewed=drivers?.rows(data,level)||[];
+    s.append(e('p','当前行情匹配研究 '+reviewed.length+' / '+a.length+' 个行业；未覆盖行业不作归因。','radar-muted'));
+    if(reviewed.length)reviewed.forEach(x=>s.append(card(x)));else s.append(e('p','本行情日期及层级暂无匹配研究；请勿沿用旧研究。','radar-empty'));
+    list.append(s);host.dataset.level=level;host.dataset.mode=mode;return;
+   }
+   for(const g of groups(items,mode)){const s=e('section',undefined,'radar-panel');const heading=e('div',undefined,'radar-row');heading.append(e('h2',g.title),e('span',g.rows.length+'项','radar-muted'));s.append(heading,e('p',g.note,'radar-muted'));if(!g.rows.length)s.append(e('p','暂无符合条件行业','radar-empty'));else g.rows.forEach(x=>s.append(card(x)));list.append(s)}
    host.dataset.level=level;host.dataset.mode=mode;
   }
   search.oninput=()=>{query=search.value.trim();render()};render();

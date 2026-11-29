@@ -18,3 +18,18 @@ assert.equal(groups([c],'discover')[0].rows.length,0);
 assert.equal(groups([a,b,c],'all')[0].rows.length,3);
 assert.deepEqual([a,b,c].map(x=>x.code),['a','b','c']);
 console.log('Radar view: authenticated snapshot parsing, five views, missing values and empty signal tests passed');
+
+const dr=require('../radar-drivers.js');
+const cohort=dr.packet.items.map((x,i)=>({name:x.name,code:'T'+i}));
+const actual={asof:'20261127',levels:{L1:[],L2:cohort}};
+assert.equal(dr.rows(actual,'L2').length,3);
+assert.equal(dr.forIndustry(actual,'L2',cohort[0]).name,'数字媒体');
+assert.equal(dr.forIndustry({...actual,asof:'20261130'},'L2',cohort[0]),null);
+assert.equal(dr.forIndustry(actual,'L1',cohort[0]),null);
+assert.equal(dr.forIndustry(actual,'L2',{name:'数字媒体',code:'wrong'}),null);
+assert.equal(dr.forIndustry({...actual,levels:{L2:[...cohort,{name:'数字媒体',code:'other'}]}},'L2',cohort[0]),null);
+assert.equal(dr.safeURL('javascript:alert(1)'),null);
+assert.equal(dr.safeURL('https://user:pass@example.com'),null);
+assert(dr.packet.items.every(x=>x.events.length&&x.risk&&x.watch&&x.events.every(y=>y.sources.every(s=>dr.safeURL(s.url)&&s.date.slice(0,10)<='2026-11-27'))));
+assert.deepEqual(actual.levels.L2,cohort);
+console.log('Driver review: exact date, level, unique identity, no look-ahead and safe links passed');
