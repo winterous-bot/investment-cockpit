@@ -51,7 +51,7 @@
    const sec=e('section',undefined,'radar-panel radar-driver-panel');sec.append(e('h3','热点驱动研究'));
    const hit=drivers?.forIndustry(data,level,x);
    if(!hit){sec.append(e('p','本行业、本行情日期尚未完成驱动研究；不代表没有驱动。','radar-muted'));return sec}
-   sec.append(e('p','行情 2026-11-27 · 研究 2026-11-29 · 单次人工辅助AI扫描','radar-muted'),e('b',hit.judgment),e('p',hit.summary));
+   sec.append(e('p','行情 '+data.asof+' · 研究 '+drivers.activePacket(data).reviewDay+' · '+(drivers.activePacket(data).schema===2?'自动AI研究':'单次人工辅助AI扫描'),'radar-muted'),e('b',hit.judgment),e('p',hit.summary));
    for(const ev of hit.events){
     const item=e('article',undefined,'radar-driver-event');item.append(e('h3',ev.category),e('div',ev.novelty+' · '+ev.evidence,'radar-tag'),e('p',ev.fact),e('p','传导推断：'+ev.mechanism),e('p','时序：'+ev.timing,'radar-muted'));
     for(const s of ev.sources){const url=drivers.safeURL(s.url);if(!url)continue;const link=e('a',s.name+' · '+s.date,'radar-driver-link');link.href=url;link.target='_blank';link.rel='noopener noreferrer';item.append(link)}
@@ -73,7 +73,7 @@
   function card(x){
    const b=e('button',undefined,'radar-industry');b.type='button';b.onclick=()=>open(x);const top=e('div',undefined,'radar-row');const name=e('div');name.append(e('b',x.name),e('span',' #'+x.rank+' · '+x.stage,'radar-muted'));top.append(name,e('strong',pct(x.r5),x.r5>0?'radar-up':x.r5<0?'radar-down':''));b.append(top);
    const tags=e('div',undefined,'radar-tags');flags(x).forEach(f=>tags.append(e('span',f,'radar-tag')));if(tags.childNodes.length)b.append(tags);
-   const grid=e('div',undefined,'radar-metrics');grid.append(metric('关注度',ratio(x.attention)),metric('排名改善',pp(x.rank_move)),metric('广度变化',pp(change(x))));b.append(grid);const hit=drivers?.forIndustry(data,level,x);if(hit)b.append(e('p','候选驱动：'+hit.summary,'radar-driver-summary'));return b;
+   const grid=e('div',undefined,'radar-metrics');grid.append(metric('关注度',ratio(x.attention)),metric('排名改善',pp(x.rank_move)),metric('广度变化',pp(change(x))));b.append(grid);const hit=drivers?.forIndustry(data,level,x);if(hit)b.append(e('p',(hit.status==='unresearched'?'待研究：':hit.status==='no_evidence'?'证据不足：':'候选驱动：')+hit.summary,'radar-driver-summary'));return b;
   }
   function render(){
    levels.replaceChildren(button('二级细分',()=>{level='L2';query='';search.value='';render()},level==='L2'),button('一级行业',()=>{level='L1';query='';search.value='';render()},level==='L1'));
@@ -83,7 +83,7 @@
    const items=mode==='all'&&query?a.filter(x=>x.name.includes(query)||x.code.includes(query)):a;
    list.replaceChildren();
    if(mode==='drivers'){
-    const s=e('section',undefined,'radar-panel');s.append(e('h2','热点驱动研究 · 单次验收'),e('p',drivers?.packet.coverage||'研究数据暂不可用','radar-muted'));
+    const s=e('section',undefined,'radar-panel');s.append(e('h2','热点驱动研究'),e('p',drivers?.activePacket(data).coverage||'研究数据暂不可用','radar-muted'));
     const reviewed=drivers?.rows(data,level)||[];
     s.append(e('p','当前行情匹配研究 '+reviewed.length+' / '+a.length+' 个行业；未覆盖行业不作归因。','radar-muted'));
     if(reviewed.length)reviewed.forEach(x=>s.append(card(x)));else s.append(e('p','本行情日期及层级暂无匹配研究；请勿沿用旧研究。','radar-empty'));

@@ -2,7 +2,7 @@
 /* Radar is isolated from the portfolio state; no personal positions are sent. */
 (function(){
  const DB='northstar-radar-key-v1', BACKUP='northstar-radar-fixed-key-v1', SECRET_LINK='https://github.com/winterous-bot/investment-cockpit/settings/secrets/actions/new';
- let key=null,dbPromise=null,plain=null,asof=null,loading=false,epoch=0,notice='',lastCipher=null,lastVisibleCheck=0;
+ let key=null,dbPromise=null,plain=null,asof=null,loading=false,epoch=0,notice='',lastCipher=null,lastVisibleCheck=0,driverEpoch=0;
  const byId=x=>document.getElementById(x);
  function db(){
   if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{
@@ -38,6 +38,19 @@
   const host=byId('radarContent');if(!host||!plain)return;
   window.NorthstarRadarView.mount(host,plain,{level:host.dataset.level,mode:host.dataset.mode});
  }
+ async function loadDrivers(q,t){
+  const d=window.NorthstarRadarDrivers;if(!d||!window.NorthstarDriverContract||!key)return;
+  const serial=++driverEpoch;const c=new AbortController(),timer=setTimeout(()=>c.abort(),8000);
+  try{
+   const r=await fetch('https://raw.githubusercontent.com/winterous-bot/investment-cockpit/main/data/radar_drivers.enc.json',{cache:'no-store',signal:c.signal});if(!r.ok)return;
+   const z=await r.json();if(z.version!==1||z.asof!==q.asof||typeof z.ciphertext!=='string'||z.ciphertext.length>3000000)return;
+   const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(z.iv),additionalData:new TextEncoder().encode('northstar-radar-drivers-v1:'+z.asof),tagLength:128},key,decode(z.ciphertext));
+   const p=JSON.parse(new TextDecoder().decode(raw));
+   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',decode(q.ciphertext))),x=>x.toString(16).padStart(2,'0')).join('');
+   if(t!==epoch||serial!==driverEpoch||lastCipher!==q.ciphertext)return;
+   if(d.install(p,plain,hash))showFrame();
+  }catch(_){/* independent research failure: preserve authenticated market view */}finally{clearTimeout(timer)}
+ }
  function clearView(){byId('radarContent').replaceChildren();lastCipher=null;}
  function settings(open){byId('radarSettings').hidden=!open;byId('settingsToggle').setAttribute('aria-expanded',String(open));}
  function dateText(d){return d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6)}
@@ -56,7 +69,7 @@
      const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode('northstar-radar-v1:'+q.asof),tagLength:128},key,decode(q.ciphertext));
      return window.NorthstarRadarView.extract(new TextDecoder().decode(raw),q.asof);
     },
-    show:(d,q)=>{if(t!==epoch||asof&&q.asof<asof)return;const changed=lastCipher!==q.ciphertext;plain=d;asof=q.asof;lastCipher=q.ciphertext;if(changed||!byId('radarContent').children.length)showFrame()},
+    show:(d,q)=>{if(t!==epoch||asof&&q.asof<asof)return;const changed=lastCipher!==q.ciphertext;plain=d;asof=q.asof;lastCipher=q.ciphertext;if(changed||!byId('radarContent').children.length)showFrame();loadDrivers(q,t)},
     notify:dateStatus
    });
   }catch(e){if(t===epoch)setStatus((plain?'已保留 '+dateText(asof)+' 快照；':'')+e.message)}

@@ -1,0 +1,62 @@
+name: Radar driver research exchange
+on:
+  schedule:
+    # Beijing 23:15 weekdays; 07:15 Mon-Sat recovery / publish.
+    - cron: '15 15 * * 1-5'
+    - cron: '15 23 * * 0-5'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/radar-driver-request.json']
+  pull_request:
+    branches: [main]
+    paths: ['radar-driver-contract.js','radar-drivers.js','radar-view.js','industry-radar.js','scripts/radar-driver-exchange.mjs','tests/test_radar_driver_contract.cjs','.github/workflows/radar-driver-exchange.yml']
+permissions:
+  contents: read
+concurrency:
+  group: radar-driver-exchange-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check scripts/radar-driver-exchange.mjs
+          node tests/test_radar_driver_contract.cjs
+          node tests/test_radar_view.cjs
+          node tests/test_radar_fixed_key.cjs
+          node tests/test_release_consistency.cjs
+  exchange:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Private exchange and encrypted output
+        env:
+          RADAR_RESEARCH_REPO_TOKEN: ${{ secrets.RADAR_RESEARCH_REPO_TOKEN }}
+          RADAR_KEY: ${{ secrets.RADAR_KEY }}
+        run: node scripts/radar-driver-exchange.mjs
+      - name: Publish authenticated research only
+        run: |
+          set -euo pipefail
+          [ -f "$RUNNER_TEMP/radar_drivers.enc.json" ] || exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # No force and no retry on a moved main: next scheduled exchange validates latest snapshot again.
+          cp "$RUNNER_TEMP/radar_drivers.enc.json" data/radar_drivers.enc.json
+          git add data/radar_drivers.enc.json
+          git commit -m 'data: publish encrypted radar driver research'
+          git push origin HEAD:main
