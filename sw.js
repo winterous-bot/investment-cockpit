@@ -1,5 +1,5 @@
-const CACHE='northstar-shell-v2.2.9';
-const FILES=['./','./index.html','./growth.html','./company.html','./company-ui.css?v=2.2.9','./company-view.js?v=2.2.9','./watchlist.js?v=2.2.9','./watchlist-sync.js?v=2.2.9','./watchlist-link.js?v=2.2.9','./snapshot-store.js?v=2.2.9','./update-status.js?v=2.2.9','./app-update.js?v=2.2.9','./growth-ui.css?v=2.2.9','./growth-view.js?v=2.2.9','./growth-loader.js?v=2.2.9','./radar-ui.css?v=2.2.9','./radar-driver-contract.js?v=2.2.9','./radar-drivers.js?v=2.2.9','./radar-view.js?v=2.2.9','./industry-radar.js?v=2.2.9','./manifest.webmanifest','./assets/icon-192.png','./assets/icon-512.png'];
+const CACHE='northstar-shell-v2.2.10';
+const FILES=['./','./index.html','./growth.html','./company.html','./company-ui.css?v=2.2.10','./company-view.js?v=2.2.10','./watchlist.js?v=2.2.10','./watchlist-sync.js?v=2.2.10','./watchlist-link.js?v=2.2.10','./snapshot-store.js?v=2.2.10','./update-status.js?v=2.2.10','./app-update.js?v=2.2.10','./growth-ui.css?v=2.2.10','./growth-view.js?v=2.2.10','./growth-loader.js?v=2.2.10','./radar-ui.css?v=2.2.10','./radar-driver-contract.js?v=2.2.10','./radar-drivers.js?v=2.2.10','./radar-view.js?v=2.2.10','./industry-radar.js?v=2.2.10','./manifest.webmanifest','./assets/icon-192.png','./assets/icon-512.png'];
 const VERSION=CACHE.slice('northstar-shell-v'.length);
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(CACHE);

@@ -150,11 +150,12 @@
  function activePacket(data){return dynamic?.marketDay===data?.asof?dynamic:packet}
  function install(p,data,hash){
   const c=root.NorthstarDriverContract;if(!c||p?.snapshotHash!==hash)return false;
-  const clean=c.validate(p,{marketDay:data.asof,snapshotHash:hash,cohort:c.cohort(data)});
+  const clean=c.validate(p,{scope:c.SCOPE,marketDay:data.asof,snapshotHash:hash,cohort:c.cohort(data)});
   if(dynamic?.snapshotHash===hash&&JSON.stringify(dynamic)===JSON.stringify(clean))return false;
   dynamic=clean;return true;
  }
  function forIndustry(data,level,row){
+  const c=root.NorthstarDriverContract;if(c&&data?.version==='industry-radar-v1.1'&&!c.cohort(data).some(x=>x.level===level&&x.code===row?.code))return null;
   const p=activePacket(data);if(!data||data.asof!==p.marketDay||!row||!Array.isArray(data.levels?.[level]))return null;
   const matches=data.levels[level].filter(x=>x.name===row.name);
   if(matches.length!==1||matches[0].code!==row.code)return null;
