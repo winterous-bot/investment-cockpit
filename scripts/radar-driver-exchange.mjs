@@ -21,17 +21,17 @@ async function run(){
  need(q.asof<=today,'future snapshot');
  if(health.target!==q.asof||health.modules?.radar?.asof!==q.asof||health.modules?.radar?.state!=='ready'){console.log('Radar not authenticated ready by coordinator; preserve prior driver result.');return}
  const html=open(q,'northstar-radar-v1:');const m=html.match(/<script type="application\/json" id="data">([\s\S]*?)<\/script>/);need(m,'snapshot content');const data=JSON.parse(m[1]);need(data.asof===q.asof,'snapshot date');
- const req={schema:2,marketDay:q.asof,snapshotHash:sha(Buffer.from(q.ciphertext,'base64')),cohort:contract.cohort(data)};
+ const req={schema:2,scope:contract.SCOPE,marketDay:q.asof,snapshotHash:sha(Buffer.from(q.ciphertext,'base64')),cohort:contract.cohort(data)};
  const old=await get(requestPath);
  if(old&&old.value.marketDay>req.marketDay)throw Error('request rollback');
- if(!old||old.value.snapshotHash!==req.snapshotHash){await put(requestPath,req,old);const check=await get(requestPath);need(JSON.stringify(check?.value)===JSON.stringify(req),'private request readback');console.log('Private research request verified. Candidate count: '+req.cohort.length)}
+ if(!old||old.value.snapshotHash!==req.snapshotHash||old.value.scope!==req.scope){await put(requestPath,req,old);const check=await get(requestPath);need(JSON.stringify(check?.value)===JSON.stringify(req),'private request readback');console.log('Private research request verified. Candidate count: '+req.cohort.length)}
  else need(JSON.stringify(old.value)===JSON.stringify(req),'request identity conflict');
- const result=await get('research/radar/daily/result-'+req.marketDay+'.json');
+ const result=await get('research/radar/daily/result-'+req.marketDay+'-visible.json');
  if(!result||result.value.snapshotHash!==req.snapshotHash){console.log('Awaiting matching AI research.');return}
  const p=contract.validate(result.value,req);need(p.reviewDay<=today,'future review');
  // Never replace an already complete packet with partial or an older review for the same snapshot.
  let prior=null;try{prior=JSON.parse(readFileSync('data/radar_drivers.enc.json','utf8'))}catch{}
- if(prior){need(prior.asof<=q.asof,'driver rollback');if(prior.asof===q.asof){const oldp=JSON.parse(open(prior,'northstar-radar-drivers-v1:'));if(oldp.snapshotHash===p.snapshotHash){const count=x=>x.items.filter(z=>z.status!=='unresearched').length;if(count(oldp)>count(p)||JSON.stringify(oldp)===JSON.stringify(p)){console.log('Preserve prior equal or more complete driver research.');return}}}}
+ if(prior){need(prior.asof<=q.asof,'driver rollback');if(prior.asof===q.asof){const oldp=JSON.parse(open(prior,'northstar-radar-drivers-v1:'));if(oldp.snapshotHash===p.snapshotHash&&oldp.scope===p.scope){const count=x=>x.items.filter(z=>z.status!=='unresearched').length;if(count(oldp)>count(p)||JSON.stringify(oldp)===JSON.stringify(p)){console.log('Preserve prior equal or more complete driver research.');return}}}}
  writeFileSync(process.env.RUNNER_TEMP+'/radar_drivers.enc.json',JSON.stringify(seal(p)));
  console.log('Validated encrypted research: '+p.items.filter(x=>x.status!=='unresearched').length+'/'+p.items.length+'; no market API requests.');
 }
