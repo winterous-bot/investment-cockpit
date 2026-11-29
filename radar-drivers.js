@@ -145,13 +145,22 @@
     }
   ]
 };
+ let dynamic=null;
+ function reset(){dynamic=null}
+ function activePacket(data){return dynamic?.marketDay===data?.asof?dynamic:packet}
+ function install(p,data,hash){
+  const c=root.NorthstarDriverContract;if(!c||p?.snapshotHash!==hash)return false;
+  const clean=c.validate(p,{marketDay:data.asof,snapshotHash:hash,cohort:c.cohort(data)});
+  if(dynamic?.snapshotHash===hash&&JSON.stringify(dynamic)===JSON.stringify(clean))return false;
+  dynamic=clean;return true;
+ }
  function forIndustry(data,level,row){
-  if(!data||data.asof!==packet.marketDay||level!=='L2'||!row||!Array.isArray(data.levels?.[level]))return null;
+  const p=activePacket(data);if(!data||data.asof!==p.marketDay||!row||!Array.isArray(data.levels?.[level]))return null;
   const matches=data.levels[level].filter(x=>x.name===row.name);
   if(matches.length!==1||matches[0].code!==row.code)return null;
-  return packet.items.find(x=>x.level===level&&x.name===row.name)||null;
+  return p.items.find(x=>x.level===level&&x.name===row.name&&(p.schema===1||x.code===row.code))||null;
  }
  function rows(data,level){return (data?.levels?.[level]||[]).filter(x=>forIndustry(data,level,x));}
  function safeURL(s){try{const u=new URL(s);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null}catch(_){return null}}
- const api={packet,forIndustry,rows,safeURL};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.NorthstarRadarDrivers=api;
+ const api={packet,activePacket,install,reset,forIndustry,rows,safeURL};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.NorthstarRadarDrivers=api;
 })(typeof window!=='undefined'?window:globalThis);
