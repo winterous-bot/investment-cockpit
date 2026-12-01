@@ -6,6 +6,11 @@ on:
     - cron: '5 11,12 * * 1-5'
     - cron: '15 15 * * 1-5'
     - cron: '15 23 * * 0-5'
+  # Prepare candidates on completed, successful production refresh instead of waiting for another cron.
+  workflow_run:
+    workflows: ['Research refresh coordinator V2.2.1']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
   push:
     branches: [main]
@@ -34,7 +39,13 @@ jobs:
           node tests/test_radar_fixed_key.cjs
           node tests/test_release_consistency.cjs
   exchange:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        contains(fromJSON('["schedule","push","workflow_dispatch"]'), github.event.workflow_run.event)))
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 5
