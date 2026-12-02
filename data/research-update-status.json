@@ -1,8 +1,8 @@
 {
   "version": 1,
   "target": "20261202",
-  "checked_at": "2026-12-02T13:04:58.630Z",
-  "run_id": "46887588912",
+  "checked_at": "2026-12-02T18:15:04.478Z",
+  "run_id": "46936338818",
   "modules": {
     "radar": {
       "asof": "20261202",
@@ -15,9 +15,9 @@
       "due": true
     },
     "watchlist": {
-      "asof": "20261201",
-      "state": "waiting",
-      "due": false
+      "asof": "20261202",
+      "state": "ready",
+      "due": true
     }
   }
 }
