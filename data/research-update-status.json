@@ -1,8 +1,8 @@
 {
   "version": 1,
   "target": "20261217",
-  "checked_at": "2026-12-17T10:30:58.330Z",
-  "run_id": "50031123747",
+  "checked_at": "2026-12-17T16:47:27.656Z",
+  "run_id": "50102867834",
   "modules": {
     "radar": {
       "asof": "20261217",
@@ -10,14 +10,14 @@
       "due": true
     },
     "growth": {
-      "asof": "20261216",
-      "state": "waiting",
-      "due": false
+      "asof": "20261217",
+      "state": "ready",
+      "due": true
     },
     "watchlist": {
-      "asof": "20261216",
-      "state": "waiting",
-      "due": false
+      "asof": "20261217",
+      "state": "ready",
+      "due": true
     }
   }
 }
