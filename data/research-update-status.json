@@ -1,21 +1,21 @@
 {
   "version": 1,
-  "target": "20261224",
-  "checked_at": "2026-12-25T03:02:26.522Z",
-  "run_id": "51713727374",
+  "target": "20261225",
+  "checked_at": "2026-12-25T17:30:14.917Z",
+  "run_id": "51820232841",
   "modules": {
     "radar": {
-      "asof": "20261224",
+      "asof": "20261225",
       "state": "ready",
       "due": true
     },
     "growth": {
-      "asof": "20261224",
+      "asof": "20261225",
       "state": "ready",
       "due": true
     },
     "watchlist": {
-      "asof": "20261224",
+      "asof": "20261225",
       "state": "ready",
       "due": true
     }
