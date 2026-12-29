@@ -1,21 +1,21 @@
 {
   "version": 1,
-  "target": "20261228",
-  "checked_at": "2026-12-29T04:38:27.508Z",
-  "run_id": "52450146224",
+  "target": "20261229",
+  "checked_at": "2026-12-29T18:17:17.595Z",
+  "run_id": "52580999840",
   "modules": {
     "radar": {
-      "asof": "20261228",
+      "asof": "20261229",
       "state": "ready",
       "due": true
     },
     "growth": {
-      "asof": "20261228",
+      "asof": "20261229",
       "state": "ready",
       "due": true
     },
     "watchlist": {
-      "asof": "20261228",
+      "asof": "20261229",
       "state": "ready",
       "due": true
     }
