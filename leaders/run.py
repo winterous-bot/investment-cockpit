@@ -77,8 +77,27 @@ def snapshot(api,days,idx,quotes,minutes):
     return s
 
 
+def freeze_allowed(api,d,now):
+    """If the runner is late, block selection once the next auction could have started."""
+    today=now.strftime('%Y%m%d')
+    if today==d:
+        return now.hour>=18
+    if today<d:
+        return False
+    from datetime import timedelta
+    start=(datetime.strptime(d,'%Y%m%d')+timedelta(days=1)).date()
+    end=now.date()-timedelta(days=int((now.hour,now.minute)<(9,15)))
+    if end<start:
+        return True
+    cal=api.ask('trade_cal',dict(exchange='SSE',start_date=start.strftime('%Y%m%d'),
+                                end_date=end.strftime('%Y%m%d')),'cal_date,is_open')
+    known={str(x['cal_date']):str(x['is_open']) for x in cal}
+    return all(known.get((start+timedelta(days=i)).strftime('%Y%m%d'))=='0'
+               for i in range((end-start).days+1))
+
+
 def retry_needed(x):
-    return x['status'] in ('missing','peerMissing','noDay','unknownLimits')
+    return x['status'] in ('missing','peerMissing','noDay','unknownLimits','uncertain')
 
 
 def need_update(h,d):
@@ -93,8 +112,8 @@ def need_update(h,d):
 def verify_days(h,days,idx,get,minutes,api):
     for s in h:
         check=s.get('next')
-        if check and all('exit' in x or x['status']!='proxy' for x in check['results'].values()) and (
-                check['day']!=days[-1] or not any(map(retry_needed,check['results'].values()))):
+        retry=check and check['day'] in days[-3:] and any(map(retry_needed,check['results'].values()))
+        if check and all('exit' in x or x['status']!='proxy' for x in check['results'].values()) and not retry:
             continue
         if s['asof']==days[-1]:
             continue
@@ -103,7 +122,7 @@ def verify_days(h,days,idx,get,minutes,api):
             day=days[days.index(s['asof'])+1]
         else:
             day=check['day']
-        if not check or (day==days[-1] and any(map(retry_needed,check['results'].values()))):
+        if not check or retry:
             r=get(day)
             missing=[a for a in s['picks']+s['controls'] if a['code'] not in r]
             susp=set()
@@ -112,11 +131,21 @@ def verify_days(h,days,idx,get,minutes,api):
                     susp={q['ts_code'] for q in api.ask('suspend_d',dict(trade_date=day,suspend_type='S'),'ts_code')}
                 except SafeAPIError:
                     pass
-            new=review(s,day,r,idx[day],minutes,susp)
+            pending=s
+            if check:
+                pending={key:[a for a in s[key] if retry_needed(check['results'][a['code']])]
+                         for key in ('controls','picks')}
+            new=review(pending,day,r,idx[day],minutes,susp)
             if check:
                 for k,x in check['results'].items():
-                    if not retry_needed(x) or retry_needed(new['results'][k]):
+                    quality={'noDay':0,'unknownLimits':1,'missing':2,'peerMissing':3,'uncertain':4}
+                    if not retry_needed(x) or quality.get(new['results'][k]['status'],5)<=quality[x['status']]:
                         new['results'][k]=x
+            for a in s['picks']:
+                found=new['results'][a['code']]
+                other=new['results'].get(a.get('control'),{})
+                if 'close' in found and 'close' in other:
+                    found['relative']=round(found['close']-other['close'],4)
             s['next']=check=new
         for x in check['results'].values():
             if x['status']=='proxy' and 'exit' not in x:
@@ -138,6 +167,10 @@ def execute(api,prior):
     if not need_update(h,d):
         print('Snapshot already frozen and up to date',d,'sessions',len(h))
         return
+    new_selection=not h or h[-1]['asof']!=d
+    if new_selection and not freeze_allowed(api,d,datetime.now(TZ)):
+        print('Selection window expired, no retroactive picks',d)
+        return
     print('Processing',d,'previous sessions',len(h),flush=True)
     quotes={}
     def get(t):
@@ -146,7 +179,7 @@ def execute(api,prior):
         return quotes[t]
     minutes=Minutes(api)
     idx=benchmark(api,days)
-    if not h or h[-1]['asof']!=d:
+    if new_selection:
         if h:
             need(h[-1]['asof'] in days,'gap outside calendar')
             prior['gaps'].extend(days[days.index(h[-1]['asof'])+1:-1])
@@ -163,6 +196,8 @@ def execute(api,prior):
             else:
                 s['links'][k]={'status':'missing'}
     verify_days(h,days,idx,get,minutes,api)
+    if new_selection:
+        need(freeze_allowed(api,d,datetime.now(TZ)),'selection window expired during run')
     prior['asof']=d
     print('Ledger',d,'sessions',len(h),'examined',s['market']['examined'],'liquid',s['market']['eligible'],
           'candidates',len(s['picks']),'controls',len(s['controls']),'verified sessions',sum('next' in i for i in h),

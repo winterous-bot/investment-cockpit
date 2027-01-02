@@ -148,14 +148,21 @@ def entry(a,d,r,minutes):
     if len(peers)!=3 or any(t not in p for p in peers for t in CLOCK[:6]):
         return dict(status='peerMissing')
     bounds=any(p['09:35'].get('bound') for p in [data]+peers)
-    pullback=False
-    streak=0
+    # Evaluate definite and possible paths together. If the first trigger might be
+    # earlier, do not select a later, easier bar with hindsight.
+    pullback=possible_pullback=False
+    streak=possible_streak=0
     for j,t in enumerate(CLOCK[:6]):
         x=data[t]
         pullback|=x['l']<=max(x.get('floor',x['vwap']),b.prev)
         streak=streak+1 if pullback and x['c']>=b.prev and x['c']>=x['vwap'] else 0
         confirms=sum(p[t]['c']>p[t]['vwap'] for p in peers)
+        possible_pullback|=x['l']<=max(x['vwap'],b.prev)
+        possible_streak=possible_streak+1 if possible_pullback and x['c']>=b.prev and x['c']>=x.get('floor',x['vwap']) else 0
+        possible_count=sum(p[t]['c']>p[t].get('floor',p[t]['vwap']) for p in peers)
         if streak<2 or confirms<2:
+            if possible_streak>=2 and possible_count>=2:
+                return dict(status='uncertain',bounds=True,possibleAt=t)
             continue
         nt=CLOCK[j+1]
         y=data[nt]
@@ -165,6 +172,8 @@ def entry(a,d,r,minutes):
         if price>=b.up or y['o']<=b.down:
             return dict(status='queue',**proof)
         if y['cash']*PARTICIPATION<NOTIONAL:
+            if y.get('cashHigh',y['cash'])*PARTICIPATION>=NOTIONAL:
+                return dict(status='uncertain',**proof)
             return dict(status='thin',**proof)
         low=min(v['l'] for s,v in data.items() if s>=nt) if len(data)==48 else None
         return dict(status='proxy',price=price,mark=pct(b.c,price),
@@ -253,6 +262,7 @@ def bounded(rows,k,d,b):
         high+=r['vol']*float(r['high'])
         item['floor']=low/vol
         item['vwap']=high/vol
+        item['cashHigh']=r['vol']*float(r['high'])
         item['bound']=True
     if not low*.98<=b.cash<=high*1.02:
         return {}

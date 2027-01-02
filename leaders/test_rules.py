@@ -94,3 +94,55 @@ class Rules(TestCase):
     def test_absent(self):
         x=review(self.s,'2',{},quote(),self.feed,{'A'})['results']['A']
         self.assertEqual(x,dict(status='suspended'))
+
+    def test_no_selection_after_auction(self):
+        from leaders.run import freeze_allowed
+        from datetime import datetime
+        from leaders.feed import TZ
+        days=[dict(cal_date='2027010'+str(i),is_open=int(i==4)) for i in range(1,5)]
+        cal=SimpleNamespace(ask=lambda *args:days)
+        def before(day,h,m):
+            return freeze_allowed(cal,'20261231',datetime(2027,1,day,h,m,tzinfo=TZ))
+        self.assertTrue(before(2,18,20))
+        self.assertTrue(before(4,9,14))
+        self.assertFalse(before(4,9,15))
+        self.assertFalse(before(5,7,30))
+        days.clear()
+        self.assertFalse(before(4,10,15))
+
+    def test_recover_missing_and_validate_exit(self):
+        verify_days([self.s],['1','2'],{'2':quote()},lambda t:self.r,SimpleNamespace(get=lambda *_:{}),None)
+        self.assertEqual(self.s['next']['results']['A']['status'],'missing')
+        verify_days([self.s],['1','2','3'],{'2':quote()},lambda t:self.r,self.feed,None)
+        self.assertEqual(self.s['next']['results']['A']['exit']['day'],'3')
+
+    def test_conservative_bar_bounds(self):
+        from leaders.validation import bounded,converted
+        raw=[dict(day='2026-01-01 '+t,open=10,high=11,low=9,close=10,volume=1000) for t in CLOCK]
+        b=quote(cash=480000)
+        m=bounded(raw,'A','20260101',b)
+        self.assertEqual((m['09:40']['floor'],m['09:40']['vwap'],m['09:40']['cash']),(9,11,9000))
+        self.assertFalse(bounded(raw,'A','20260101',quote()))
+        rows=[['20260101'+t.replace(':',''),10,10,11,9,10,10000] for t in CLOCK]
+        self.assertEqual(len(converted(rows,'A','20260101',b)),48)
+        self.assertFalse(converted(rows,'A','20260101',quote()))
+
+    def test_inexact_vwap_is_neither_no_signal_nor_a_fill(self):
+        self.ms['09:40'].update(vwap=10.4,floor=10.,bound=True)
+        x=entry(self.a,'2',self.r,self.feed)
+        self.assertEqual((x['status'],x['possibleAt']),('uncertain','09:40'))
+        self.ms['09:40'].update(vwap=10.1)
+        self.ms['09:45'].update(cash=9.95e6,cashHigh=10.1e6,bound=True)
+        self.assertEqual(entry(self.a,'2',self.r,self.feed)['status'],'uncertain')
+        for t in CLOCK:
+            self.ms[t]['c']=9.95
+        self.assertEqual(entry(self.a,'2',self.r,self.feed)['status'],'noSignal')
+
+    def test_partial_retry_preserves_control_and_recomputes_pair(self):
+        self.a['control']='B'
+        self.s['controls']=[dict(self.a,code='B',control=None)]
+        self.s['next']=dict(day='2',results={'B':dict(status='noSignal',close=1.5),
+                                                'A':dict(status='uncertain',close=3)})
+        verify_days([self.s],['1','2'],{'2':quote()},lambda t:self.r,self.feed,None)
+        rs=self.s['next']['results']
+        self.assertEqual((rs['A']['relative'],rs['A']['status'],rs['B']['close']),(1.5,'proxy',1.5))
