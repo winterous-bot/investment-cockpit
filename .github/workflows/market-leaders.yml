@@ -1,24 +1,68 @@
 name: Market leaders after close
 on:
+  schedule:
+    # Beijing 18:35 scan, 21:45 retry, 07:35 last catch-up before next session.
+    - cron: '35 10 * * 1-5'
+    - cron: '45 13 * * 1-5'
+    - cron: '35 23 * * 0-5'
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['leaders/feed.py','.github/workflows/market-leaders.yml']
+    paths: ['leaders/**','.github/workflows/market-leaders.yml']
 permissions:
   contents: read
+concurrency:
+  group: market-leaders-ledger
+  cancel-in-progress: false
 jobs:
-  coverage:
+  scan:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 28
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
+          ref: main
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Verify market coverage without saving quotes
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test frozen rules and authentication
+        run: |
+          python -m unittest discover -s leaders -p 'test_*.py'
+          node leaders/seal.mjs test
+      - name: Authenticate existing snapshot
+        env:
+          RADAR_KEY: ${{ secrets.RADAR_KEY }}
+        run: node leaders/seal.mjs open
+      - name: Scan and check realized next sessions
         env:
           TUSHARE_TOKEN: ${{ secrets.TUSHARE_TOKEN }}
-        run: python leaders/feed.py
+        run: |
+          umask 077
+          python -u -m leaders.run
+      - name: Verify immutable cohorts and seal
+        env:
+          RADAR_KEY: ${{ secrets.RADAR_KEY }}
+        run: node leaders/seal.mjs seal
+      - name: Publish only verified encrypted results
+        run: |
+          set -eu
+          git add -- data/leaders.enc.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "data: refresh encrypted market leaders ledger" -- data/leaders.enc.json
+          for attempt in 1 2 3; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+      - if: always()
+        name: Remove transient inputs
+        run: rm -rf "$RUNNER_TEMP/leaders"
