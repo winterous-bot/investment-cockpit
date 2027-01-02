@@ -6,6 +6,10 @@ on:
       - 'app.js'
       - 'live-quotes.js'
       - 'sw.js'
+      - 'leaders*.js'
+      - 'leaders.css'
+      - 'leaders.html'
+      - 'tests/test_leaders*.cjs'
       - 'worker/quotes-worker.js'
       - '.github/workflows/check-pwa.yml'
   workflow_dispatch:
@@ -23,3 +27,8 @@ jobs:
           node --check sw.js
       - name: Check Cloudflare Worker module syntax
         run: node --input-type=module --check < worker/quotes-worker.js
+
+      - name: Verify market leaders on mobile widths
+        run: |
+          node tests/test_release_consistency.cjs
+          node tests/test_leaders_browser.cjs

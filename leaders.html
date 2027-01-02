@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090f1c"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./assets/icon-192.png"><link rel="stylesheet" href="./radar-ui.css?v=2.3.0"><link rel="stylesheet" href="./leaders.css?v=2.3.0"><meta name="northstar-app-version" content="2.3.0"><title>市场核心股识别器</title></head><body><header class="radar-header"><div><div class="radar-eyebrow">NORTHSTAR / INVESTMENT RESEARCH</div><strong>投资决策驾驶舱 V2.3.0</strong></div><a href="./index.html?settings=1">设置</a></header><nav class="module-nav" aria-label="研究模块"><a href="./index.html">行业热点雷达</a><a href="./growth.html">成长股扫描器</a><a href="./company.html">个股研究</a><a href="./leaders.html" aria-current="page">市场核心股</a></nav>
+<div class="radar-row radar-title">
+ <div><div class="radar-eyebrow">MARKET LEADERS / V1.0</div><h1>市场核心股识别器</h1></div>
+ <button id="leadersReload" class="radar-chip" type="button">刷新</button>
+</div>
+<p id="leadersStatus" role="status" class="radar-muted">正在读取本机密钥…</p>
+<main id="leadersMain" hidden>
+ <div id="leadTabs" aria-label="研究视图">
+  <button type="button" data-mode="0">收盘名单</button>
+  <button type="button" data-mode="1">次日验证</button>
+  <button type="button" data-mode="2">累计与规则</button>
+ </div>
+ <div class="leadRow" id="dates"><label for="cohort">名单日期</label><select id="cohort"></select></div>
+ <div id="report" aria-live="polite"></div>
+</main>
+<footer class="radar-muted">TuShare · 北京时间 18:35 起扫描，21:45 和次晨 07:35 补查。刷新仅核对后台结果。研究观察，未连接交易账户。</footer>
+<script src="./snapshot-store.js?v=2.3.0" defer></script>
+<script src="./watchlist-link.js?v=2.3.0" defer></script>
+<script src="./leaders-view.js?v=2.3.0" defer></script>
+<script src="./leaders-loader.js?v=2.3.0" defer></script>
+</body></html>

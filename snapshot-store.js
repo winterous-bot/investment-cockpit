@@ -2,7 +2,7 @@
 /* One authenticated encrypted snapshot per module. No plaintext or keys in this DB. */
 (function(root){
  const DB='northstar-encrypted-snapshots-v1',STORE='snapshots',TTL=15*60*1000,RETRY=15*60*1000;
- const files={radar:'industry_radar.enc.json',growth:'growth.enc.json',watchlist:'watchlist.enc.json',directory:'company-directory.enc.json'};
+ const files={leaders:'leaders.enc.json',radar:'industry_radar.enc.json',growth:'growth.enc.json',watchlist:'watchlist.enc.json',directory:'company-directory.enc.json'};
  const pathFor=id=>Object.prototype.hasOwnProperty.call(files,id)?files[id]:/^company:[0-9a-f]{64}$/.test(id)?'companies/'+id.slice(8)+'.enc.json':null;
  const validRev=r=>typeof r==='string'&&/^[0-9a-f]{40}$/.test(r);
  const envelope=q=>q&&/^\d{8}$/.test(q.asof)&&typeof q.iv==='string'&&typeof q.ciphertext==='string';
