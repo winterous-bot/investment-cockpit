@@ -159,6 +159,7 @@ def execute(api,prior):
             data=get(d)
             if k in data:
                 s['links'][k]=linkage(a,d,data,minutes)
+                s['links'][k]['source']=minutes.sources.get((k,d))
             else:
                 s['links'][k]={'status':'missing'}
     verify_days(h,days,idx,get,minutes,api)

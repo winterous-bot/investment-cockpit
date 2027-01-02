@@ -96,3 +96,24 @@ if __name__ == '__main__':
         diagnose(Tushare(os.environ.get('TUSHARE_TOKEN')))
     except SafeAPIError as exc:
         sys.exit('Tushare access failed: '+str(exc).split()[0][:24])
+
+
+def public_bars(k,d):
+    """Public 5m prints. Query only a listed symbol and date. No account identifiers."""
+    from urllib.parse import urlencode
+    from urllib.request import Request,urlopen
+    symbol,exchange=k.split('.')
+    query=urlencode(dict(secid=('1.' if exchange=='SH' else '0.')+symbol,klt=5,fqt=0,beg=d,end=d,lmt=60,
+             fields1='f1,f2,f3,f4,f5,f6',fields2='f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61'))
+    req=Request('https://push2his.eastmoney.com/api/qt/stock/kline/get?'+query,
+                headers={'Referer':'https://quote.eastmoney.com/','User-Agent':'Mozilla/5.0'})
+    with urlopen(req,timeout=6) as res:
+        data=json.loads(res.read(500000)).get('data') or {}
+    if str(data.get('code'))!=symbol:
+        return []
+    out=[]
+    for raw in data.get('klines',[]):
+        time,o,c,h,l,v,a=raw.split(',')[:7]
+        if time[:10].replace('-','')==d:
+            out.append(dict(ts_code=k,trade_time=time,open=o,close=c,high=h,low=l,vol=float(v)*100,amount=a))
+    return out

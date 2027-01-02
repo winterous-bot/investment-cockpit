@@ -2,7 +2,7 @@
 from datetime import datetime,timedelta
 from math import isfinite
 from .model import pct,frac,mid
-from .feed import bars,SafeAPIError
+from .feed import bars,SafeAPIError,public_bars
 
 NOTIONAL = 100_000
 PARTICIPATION = .01
@@ -40,20 +40,42 @@ class Minutes:
     def __init__(self,api):
         self.api=api
         self.cache={}
+        self.sources={}
         self.stats={'full':0,'partial':0,'missing':0,'error':0,'denied':0}
+
+    def count(self,key):
+        self.stats[key]=self.stats.get(key,0)+1
 
     def get(self,k,d,b):
         if (k,d) not in self.cache:
-            try:
-                data=normalize(bars(self.api,k,d),k,d,b) if b else {}
-                status='full' if len(data)==48 else ('partial' if data else 'missing')
-            except SafeAPIError as exc:
-                data={}
-                status='denied' if '权限' in str(exc) else 'error'
-            except (KeyError,TypeError,ValueError,OverflowError):
-                data={}
-                status='error'
-            self.stats[status]+=1
+            data={}
+            if b:
+                try:
+                    data=normalize(bars(self.api,k,d),k,d,b)
+                    if not data:
+                        self.count('tsIncomplete')
+                except SafeAPIError as exc:
+                    msg=str(exc)
+                    status='denied' if any(t in msg for t in ('权限','积分','访问该','试用','token','限于','开通','购买','付费','授权','只支持','仅支持','only','仅限')) else 'error'
+                    import re
+                    code=re.search(r'状态码 (-?[0-9]+)',msg)
+                    self.count(status+(code.group(1) if code else 'Transport'))
+                except (KeyError,TypeError,ValueError,OverflowError) as exc:
+                    self.count('schema'+type(exc).__name__)
+                if data:
+                    self.sources[k,d]='TuShare'
+                if len(data)<48:
+                    try:
+                        alt=normalize(public_bars(k,d),k,d,b)
+                        if len(alt)>len(data):
+                            data=alt
+                            self.sources[k,d]='东方财富'
+                            self.count('public5m')
+                        elif not alt:
+                            self.count('publicIncomplete')
+                    except (OSError,ValueError,TypeError,KeyError,OverflowError,AttributeError) as exc:
+                        self.count('public'+type(exc).__name__)
+            self.count('full' if len(data)==48 else ('partial' if data else 'missing'))
             self.cache[k,d]=data
         return self.cache[k,d]
 
@@ -134,6 +156,7 @@ def review(s,d,r,index,minutes,suspended):
             results[k]=dict(status='suspended' if k in suspended else 'noDay')
             continue
         x=entry(a,d,r,minutes)
+        x['source']=getattr(minutes,'sources',{}).get((k,d))
         x.update(open=pct(b.o,b.prev),close=b.ret,high=pct(b.h,b.prev),low=pct(b.l,b.prev),
                  openClose=pct(b.c,b.o),xClose=round(b.ret-index.ret,4),xOpen=round(pct(b.o,b.prev)-pct(index.o,index.prev),4),
                  openLimit=b.capped and b.o==b.up,opened=b.capped and b.o==b.up and b.l<b.up)
