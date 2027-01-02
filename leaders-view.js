@@ -10,6 +10,7 @@
    <tbody>${rows.map(row=>'<tr>'+row.map(a=>'<td>'+a+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`;
  function environment(s){
   const m=s.market,c=s.coverage;
+  const records=Object.values(s.links);
   const view=m.modes.length?m.modes.map(esc).join('、'):'暂无稳定优势组';
   const row=(key,x)=>[esc(key),x.valid+'/'+x.n,pct(x.open),pct(x.close),pct(x.xClose)];
   const rows=Object.entries(s.samples).map(([k,v])=>row(k,v[0]));
@@ -20,6 +21,7 @@
     ${stat([['可用日线',m.universe.toLocaleString('zh-CN')],['上涨占比',num(m.adv,1)+'%'],['昨日封板今收',pct(m.nextMedian)]])}
     <p>近 5 日有正回报且跑赢沪深300的样本组 · ${view}</p>
     <p>涨停 ${m.up}　跌停 ${m.down}　炸板 ${m.broken}　晋级 ${m.promotions}/${m.seen}</p>
+    <p class="tiny">候选及对照共 ${records.length} 只 · 可比较异动前后各 15 分钟的有 ${records.filter(x=>x.status==='ok').length} 只，分钟数据待核 ${records.filter(x=>x.status==='missing').length} 只。跳空、时段边界和未达阈值不作比较。</p>
     <details class="strip"><summary>赚钱效应 · 近 5 日与此前 20 日</summary>
     <p>近 5 日 · 日度事件合并后的中位数</p>${table(head,rows)}
     <p>此前 20 日</p>${table(head,prev)}
@@ -56,7 +58,8 @@
   <details class="strip"><summary>辨识度、盘中联动与次日条件</summary>
   <p>5 日 / 20 日超沪深300　${pct(a.x5)} / ${pct(a.x20)}<br>前 20 日高点 ${num(a.previousHigh)} · 收盘距前高 ${pct(a.distance)}<br>成交额分位 ${num(a.moneyRank,1)}% · 换手 ${a.turnover==null?'—':num(a.turnover)+'%'} · 收盘在日内区间 ${num(a.position,1)}%</p>
   ${a.streak?`<p>连续 ${a.streak} 板 · 首封 ${clock(a.first)} · 末封 ${clock(a.last)} · 开板 ${esc(a.opens)} 次 · 封单占流通市值 ${a.sealPct==null?'—':num(a.sealPct)+'%'}</p>`:''}
-  <p>联动参照　${a.peers.map(p=>esc(p.name)).join('、')}</p>${response(s.links[a.code])}
+  <p>联动参照　${a.peers.map(p=>esc(p.name)).join('、')}</p>
+  ${s.links[a.code]?.source?'<p class="tiny">个股 5 分钟行情 · '+esc(s.links[a.code].source)+'</p>':''}${response(s.links[a.code])}
   <p class="amber">${a.locked?'信号日为一字涨停。保留次日涨跌观察，不作模拟买入，也不递补。':`次日 10:00 前先看回踩，再看连续两根 5 分钟线收在前收参考价（${num(a.close)} 元，除权时调整）和均价之上，且至少两只参照股强于各自均价。未确认则取消。`}</p>
   <p class="tiny">日低 ${num(a.low)} 元可用于观察强弱。公告、监管和财务风险需另核。</p></details>
   <div class="more">${path?`<a href="https://quote.eastmoney.com/${path}.html" target="_blank" rel="noopener noreferrer">行情与公告 ↗</a>`:''}<span id="link${i}"></span></div></article>`;
@@ -66,14 +69,15 @@
   return environment(s)+(s.picks.length?s.picks.map((a,i)=>idea(a,i,s)).join(''):empty)+directions(s);
  }
 
- const states={suspended:'当日停牌',noDay:'日线缺失',unknownLimits:'限价待核',lockedUp:'一字涨停',lockedDown:'一字跌停',signalOnly:'信号日一字 · 仅观察',missing:'分钟数据待核',peerMissing:'同行分钟待核',noSignal:'未触发',queue:'触及限价 · 排队未知',thin:'容量不足',proxy:'满足模拟条件'};
- const unknown=x=>['noDay','unknownLimits','missing','peerMissing'].includes(x.status);
+ const states={uncertain:'精度不足 · 待核',suspended:'当日停牌',noDay:'日线缺失',unknownLimits:'限价待核',lockedUp:'一字涨停',lockedDown:'一字跌停',signalOnly:'信号日一字 · 仅观察',missing:'分钟数据待核',peerMissing:'同行分钟待核',noSignal:'未触发',queue:'触及限价 · 排队未知',thin:'容量不足',proxy:'满足模拟条件'};
+ const unknown=x=>['uncertain','noDay','unknownLimits','missing','peerMissing'].includes(x.status);
  const median=xs=>{const a=xs.filter(Number.isFinite).sort((a,b)=>a-b);return a.length?(a[(a.length-1)>>1]+a[a.length>>1])/2:null};
  const ratio=(n,d)=>d?num(100*n/d,1)+'%':'—';
  function outcome(a,x,ctrl){
   return `<article><div class="leadRow"><h3>${esc(a.name)} <small class="tiny">${esc(a.code)}</small></h3><span class="tag ${x.status!=='proxy'?'amber':''}">${esc(states[x.status])}</span></div>
-   <p>${ctrl?'对照':'候选'} · ${esc(a.group)}${a.control?' · 对照 '+esc(a.control):''}${x.opened?' · 涨停开盘后开板':''}</p>
+   <p>${ctrl?'对照':'候选'} · ${esc(a.group)}${a.control?' · 对照 '+esc(a.control):''}${x.opened?' · 涨停开盘后开板':x.openLimit?' · 涨停开盘':''}</p>
    ${x.close!=null?stat([['次日开盘',pct(x.open)],['次日收盘',pct(x.close)],['开盘至收盘',pct(x.openClose)],['盘中最低',pct(x.low)],['盘中最高',pct(x.high)],['超沪深300',pct(x.xClose)]])+(!ctrl?'<p>相对对照收盘表现　'+pct(x.relative)+'</p>':''):''}
+   ${x.status==='uncertain'?'<p class="amber">'+(x.possibleAt?esc(x.possibleAt)+' 可能已触发，但量价上下界不能确定首次信号。':'该时段成交额上下界无法确认容量达标。')+'</p>':''}
    ${x.signal?`<p>${esc(x.signal)} 确认 · 同行 ${x.confirmed}/3 · 下一根至 ${esc(x.barEnd)} · 估算容量 ${num(x.capacity/10000,1)} 万元</p>`:''}
    ${x.status==='proxy'?`<div class="strip"><p>模拟进入 ${num(x.price,3)} 元 · 买入当日最大不利波动 ${pct(Math.min(0,x.mae??NaN))}</p>
    <p>${x.exit?`${date(x.exit.day)} 模拟退出 ${num(x.exit.price,3)} 元 · 扣费后 ${pct(x.exit.net)}`:`尚待可退出日 · 持有期浮动 ${pct(x.mark)}`}${x.delayed?' · 延迟 '+x.delayed+' 日':''}</p></div>`:''}
@@ -94,7 +98,9 @@
       net:median(closed.map(x=>x.exit.net)),open:median(found.map(x=>x.open)),close:median(found.map(x=>x.close)),
       beat:median(found.map(x=>x.xClose)),relative:median(paired.map(x=>x.relative)),pairs:paired.length,
       pos:ratio(found.filter(x=>x.close>0).length,found.length),win:ratio(closed.filter(x=>x.exit.net>0).length,closed.length),
-      miss:all.filter(unknown).length,delay:trades.filter(x=>x.delayed).length,
+      miss:all.filter(x=>unknown(x)&&x.status!=='uncertain').length,uncertain:all.filter(x=>x.status==='uncertain').length,
+      unfilledGain:found.filter(x=>x.close>0&&x.status!=='proxy'&&!unknown(x)).length,
+      adverse:median(trades.map(x=>Number.isFinite(x.mae)?Math.min(x.mae,0):null)),delay:trades.filter(x=>x.delayed).length,
       obs:all.filter(x=>x.status==='signalOnly').length,no:all.filter(x=>x.status==='noSignal').length,
       blocked:all.filter(x=>['suspended','lockedUp','lockedDown','queue','thin'].includes(x.status)).length};
  }
@@ -109,13 +115,14 @@
     <p class="tiny">同一方向的候选共用对照，同一股票可跨日入选。每条记录等权，样本相关，未做显著性检验。</p></article>
     <article><h3>选股结果与成交约束</h3>${table(['只次 / 中位数','候选','对照'],[
      row('到期总数','n'),row('有日线','found'),row('次开溢价','open',pct),row('次收涨幅','close',pct),row('次收超沪深300','beat',pct),
-     row('次收为正占比','pos'),row('一字只观察','obs'),row('停牌 / 限价 / 容量','blocked'),row('证据缺失','miss'),row('未触发','no'),
+     row('次收为正占比','pos'),row('一字只观察','obs'),row('停牌 / 限价 / 容量','blocked'),row('证据缺失','miss'),row('精度不足','uncertain'),row('未触发','no'),
+     row('收涨但未模拟进入¹','unfilledGain'),row('买入日不利波动','adverse',pct),
      row('可模拟进入','ready'),row('曾延迟退出','delay'),row('已模拟退出','exit'),row('模拟净收益','net',pct),row('模拟盈利占比','win')])}
-     <p class="tiny">次收比例按有日线样本统计。模拟收益仅含已退出样本，未成交与未退出均单列。没有样本时显示 — 。</p></article>
+     <p class="tiny">¹ 收涨但明确未触发、仅观察或受交易限制，缺证据和精度不足的不计入。次收比例按有日线样本统计。不利波动仅用模拟进入且盘中记录完整的样本。模拟收益仅含已退出样本，未成交与未退出均单列。没有样本时显示 — 。</p></article>
      <article><h3>研究规则 · V1.0</h3>
      <p>01　截取最近 47 个交易日。封板、断板和突破组按近 5 日相对前 20 日的反馈判断赚钱效应。分歧期可观察，退潮或样本不足时暂停。</p>
      <p>02　按 TuShare 行业分组，剔除风险警示、交易历史不连续等情形。要求当天成交与近 5 日成交中位数均达 1 亿元。综合强度、持续性、广度筛前两组，封板与趋势并选，每组保留一只落选对照。</p>
-     <p>03　次日 09:35 至 10:00 先触及前收或累计均价，再连续两根收于两者之上或持平，三只同行至少两只强于各自均价。首次成立即检查下一根 5 分钟开盘，触限、容量不足、缺数均不认定可模拟成交。</p>
+     <p>03　次日 09:35 至 10:00 先触及前收或累计均价，再连续两根收于两者之上或持平，三只同行至少两只强于各自均价。首次成立即检查下一根 5 分钟开盘，触限、容量不足、缺数均不认定可模拟成交。若最早一次可能的信号或容量无法核准，归入精度不足，保留待核。</p>
      <p>04　用 10 万元名义金额检验买入容量，不超过该根成交额的 1%。该笔容量只能事后核验。模拟买卖各计 10 基点滑点，往返费用 10 基点。买入后最早下个交易日开盘模拟卖出，遇停牌或跌停开盘顺延。</p>
      <p>05　分钟行情优先用 TuShare，缺失时尝试东方财富、腾讯财经或新浪。新浪仅有量价时，收复按均价上界确认，回踩按下界，容量按成交额下界。参考股仅代表同组样本。分钟线不能还原逐笔委托，卖出以开盘价近似，未验证开盘集合竞价容量。所有指标均为交易研究，未引入基本面或估值筛选。</p></article>`;
  }

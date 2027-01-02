@@ -14,6 +14,13 @@ s.next={day:'20261231',benchmark:.15,results:{
  '000001.SZ':{status:'lockedUp',close:10,relative:8},'000002.SZ':{status:'proxy',close:2,exit:{day:'20270104',net:-1}}}};
 assert(verify(s).includes('一字涨停'));
 assert.equal(summarize([s],'picks').ready,0);
+assert.equal(summarize([s],'picks').unfilledGain,1);
+const unclear=JSON.parse(JSON.stringify(s));
+Object.assign(unclear.next.results[a.code],{status:'uncertain',possibleAt:'09:45'});
+assert(verify(unclear).includes('09:45 可能已触发'));
+assert.equal(summarize([unclear],'picks').uncertain,1);
+assert.equal(summarize([unclear],'picks').no,0);
+assert.equal(summarize([unclear],'picks').unfilledGain,0);
 assert.equal(summarize([s],'controls').net,-1);
 assert.equal(summarize([s],'picks').relative,8);
 assert(stats({history:[s],gaps:[]}).includes('前瞻记录'));
