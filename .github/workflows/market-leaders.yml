@@ -1,0 +1,24 @@
+name: Market leaders after close
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['leaders/feed.py','.github/workflows/market-leaders.yml']
+permissions:
+  contents: read
+jobs:
+  coverage:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify market coverage without saving quotes
+        env:
+          TUSHARE_TOKEN: ${{ secrets.TUSHARE_TOKEN }}
+        run: python leaders/feed.py
