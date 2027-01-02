@@ -85,9 +85,9 @@ def need_update(h,d):
     if not h or h[-1]['asof']<d:
         return True
     need(h[-1]['asof']==d,'calendar rollback')
-    return (any(x['status']=='missing' for x in h[-1]['links'].values()) or
-            any(retry_needed(x) for x in h[-2].get('next',{}).get('results',{}).values()) if len(h)>=2
-            else any(x['status']=='missing' for x in h[-1]['links'].values()))
+    if any(x['status']=='missing' for x in h[-1]['links'].values()):
+        return True
+    return len(h)>=2 and any(retry_needed(x) for x in h[-2].get('next',{}).get('results',{}).values())
 
 
 def verify_days(h,days,idx,get,minutes,api):

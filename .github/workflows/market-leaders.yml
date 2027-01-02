@@ -6,6 +6,11 @@ on:
     - cron: '45 13 * * 1-5'
     - cron: '35 23 * * 0-5'
   workflow_dispatch:
+    inputs:
+      replay:
+        description: Also run isolated retrospective integration check
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ['leaders/**','.github/workflows/market-leaders.yml']
@@ -35,6 +40,7 @@ jobs:
         run: |
           python -m unittest discover -s leaders -p 'test_*.py'
           node leaders/seal.mjs test
+          node tests/test_leaders.cjs
       - name: Authenticate existing snapshot
         env:
           RADAR_KEY: ${{ secrets.RADAR_KEY }}
@@ -45,6 +51,13 @@ jobs:
         run: |
           umask 077
           python -u -m leaders.run
+      - name: Verify dashboard rendering in memory
+        run: |
+          if [ -s "$RUNNER_TEMP/leaders/new.json" ]; then
+            node tests/test_leaders.cjs "$RUNNER_TEMP/leaders/new.json"
+          else
+            node tests/test_leaders.cjs "$RUNNER_TEMP/leaders/prior.json"
+          fi
       - name: Verify immutable cohorts and seal
         env:
           RADAR_KEY: ${{ secrets.RADAR_KEY }}
@@ -63,6 +76,11 @@ jobs:
             sleep 5
           done
           exit 1
+      - name: Isolated two-session integration check
+        if: inputs.replay == true || (github.event_name == 'push' && contains(github.event.head_commit.message, '[leader-replay]'))
+        env:
+          TUSHARE_TOKEN: ${{ secrets.TUSHARE_TOKEN }}
+        run: python -u -m leaders.replay
       - if: always()
         name: Remove transient inputs
         run: rm -rf "$RUNNER_TEMP/leaders"

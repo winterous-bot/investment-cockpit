@@ -2,7 +2,7 @@
 from datetime import datetime,timedelta
 from math import isfinite
 from .model import pct,frac,mid
-from .feed import bars,SafeAPIError,public_bars,tencent_bars
+from .feed import bars,SafeAPIError,public_bars,tencent_bars,sina_bars
 
 NOTIONAL = 100_000
 PARTICIPATION = .01
@@ -87,6 +87,17 @@ class Minutes:
                             self.count('qqUnverified' if len(rows)==48 else 'qqMissing')
                     except (OSError,ValueError,TypeError,KeyError,OverflowError,AttributeError,IndexError) as exc:
                         self.count('qq'+type(exc).__name__)
+                if len(data)<48:
+                    try:
+                        alt=bounded(sina_bars(k,d),k,d,b)
+                        if len(alt)==48:
+                            data=alt
+                            self.sources[k,d]='新浪 · 量价区间'
+                            self.count('sina5m')
+                        else:
+                            self.count('sinaIncomplete')
+                    except (OSError,ValueError,TypeError,KeyError,OverflowError,AttributeError,IndexError,RuntimeError) as exc:
+                        self.count('sina'+type(exc).__name__)
             self.count('full' if len(data)==48 else ('partial' if data else 'missing'))
             self.cache[k,d]=data
         return self.cache[k,d]
@@ -115,7 +126,8 @@ def linkage(a,d,r,minutes):
         values=[pct(p[CLOCK[i+3]]['c'],p[CLOCK[i]]['c']) for p in peers]
         return dict(median=mid(values),up=sum(x>0 for x in values),
                     cash=round(sum(p[t]['cash'] for p in peers for t in CLOCK[i+1:i+4])/1e8,3))
-    return dict(status='ok',before=segment(j-3),after=segment(j),**note)
+    return dict(status='ok',before=segment(j-3),after=segment(j),
+                bounds=any(p[t2].get('bound') for p in peers),**note)
 
 
 def entry(a,d,r,minutes):
@@ -135,18 +147,19 @@ def entry(a,d,r,minutes):
     peers=[minutes.get(p['code'],d,r.get(p['code'])) for p in a['peers']]
     if len(peers)!=3 or any(t not in p for p in peers for t in CLOCK[:6]):
         return dict(status='peerMissing')
+    bounds=any(p['09:35'].get('bound') for p in [data]+peers)
     pullback=False
     streak=0
     for j,t in enumerate(CLOCK[:6]):
         x=data[t]
-        pullback|=x['l']<=max(x['vwap'],b.prev)
+        pullback|=x['l']<=max(x.get('floor',x['vwap']),b.prev)
         streak=streak+1 if pullback and x['c']>=b.prev and x['c']>=x['vwap'] else 0
         confirms=sum(p[t]['c']>p[t]['vwap'] for p in peers)
         if streak<2 or confirms<2:
             continue
         nt=CLOCK[j+1]
         y=data[nt]
-        proof=dict(signal=t,barEnd=nt,confirmed=confirms,capacity=round(y['cash']*PARTICIPATION))
+        proof=dict(bounds=bounds,signal=t,barEnd=nt,confirmed=confirms,capacity=round(y['cash']*PARTICIPATION))
         # The first qualified event gets a single attempt. No retroactive reselection.
         price=round(y['o']*(1+SLIP),4)
         if price>=b.up or y['o']<=b.down:
@@ -156,7 +169,7 @@ def entry(a,d,r,minutes):
         low=min(v['l'] for s,v in data.items() if s>=nt) if len(data)==48 else None
         return dict(status='proxy',price=price,mark=pct(b.c,price),
                     mae=pct(low,price) if low is not None else None,**proof)
-    return dict(status='noSignal')
+    return dict(status='noSignal',bounds=bounds)
 
 
 def review(s,d,r,index,minutes,suspended):
@@ -219,3 +232,28 @@ def converted(rows,k,d,b):
                 if valid:
                     return valid
     return {}
+
+
+def bounded(rows,k,d,b):
+    """OHLCV without turnover. Store provable bounds, never manufacture a VWAP."""
+    if len(rows)!=48:
+        return {}
+    data=[]
+    for r in rows:
+        data.append(dict(ts_code=k,trade_time=r['day'],open=r['open'],high=r['high'],low=r['low'],close=r['close'],
+                        vol=float(r['volume']),amount=float(r['volume'])*float(r['low'])))
+    m=normalize(data,k,d,b)
+    if not m:
+        return {}
+    low=high=vol=0
+    for r in sorted(data,key=lambda x:x['trade_time']):
+        item=m[r['trade_time'][11:16]]
+        vol+=r['vol']
+        low+=r['amount']
+        high+=r['vol']*float(r['high'])
+        item['floor']=low/vol
+        item['vwap']=high/vol
+        item['bound']=True
+    if not low*.98<=b.cash<=high*1.02:
+        return {}
+    return m

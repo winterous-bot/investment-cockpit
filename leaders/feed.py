@@ -129,3 +129,11 @@ def tencent_bars(k,d):
     with urlopen(req,timeout=6) as res:
         data=json.loads(res.read(1000000))['data'][ticker]['m5']
     return [r for r in data if str(r[0]).startswith(d)]
+
+
+def sina_bars(k,d):
+    from sina_a_share import request_text
+    symbol,exchange=k.split('.')
+    raw=json.loads(request_text('CN_MarketData.getKLineData',dict(symbol=exchange.lower()+symbol,
+                         scale=5,ma='no',datalen=240),retries=1))
+    return [q for q in raw or [] if q['day'][:10].replace('-','')==d]
