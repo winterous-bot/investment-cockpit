@@ -2,7 +2,7 @@
 from datetime import datetime,timedelta
 from math import isfinite
 from .model import pct,frac,mid
-from .feed import bars,SafeAPIError,public_bars
+from .feed import bars,SafeAPIError,public_bars,tencent_bars
 
 NOTIONAL = 100_000
 PARTICIPATION = .01
@@ -75,6 +75,18 @@ class Minutes:
                             self.count('publicIncomplete')
                     except (OSError,ValueError,TypeError,KeyError,OverflowError,AttributeError) as exc:
                         self.count('public'+type(exc).__name__)
+                if len(data)<48:
+                    try:
+                        rows=tencent_bars(k,d)
+                        alt=converted(rows,k,d,b)
+                        if len(alt)==48:
+                            data=alt
+                            self.sources[k,d]='腾讯财经'
+                            self.count('qq5m')
+                        else:
+                            self.count('qqUnverified' if len(rows)==48 else 'qqMissing')
+                    except (OSError,ValueError,TypeError,KeyError,OverflowError,AttributeError,IndexError) as exc:
+                        self.count('qq'+type(exc).__name__)
             self.count('full' if len(data)==48 else ('partial' if data else 'missing'))
             self.cache[k,d]=data
         return self.cache[k,d]
@@ -179,3 +191,31 @@ def settle(x,d,b):
         return
     price=max(b.down,b.o*(1-SLIP))
     x['exit']=dict(day=d,price=round(price,4),net=round((100+x['mark'])*price/b.prev-100-100*ROUND_FEE,4))
+
+
+def converted(rows,k,d,b):
+    # Only accept a price-times-volume mapping that matches both the full-day turnover
+    # and every bar's independently observed price interval.
+    if len(rows)!=48:
+        return {}
+    for pos in (8,7,6):
+        if any(len(x)<=pos or not isinstance(x[pos],(int,float,str)) for x in rows):
+            continue
+        try:
+            total=sum(float(x[pos]) for x in rows)
+        except ValueError:
+            continue
+        for money in (1,10000,1000,100):
+            if not b.cash*.98<=total*money<=b.cash*1.02:
+                continue
+            for unit in (1,100):
+                dataset=[]
+                for row in rows:
+                    ts=str(row[0])
+                    stamp=ts[:4]+'-'+ts[4:6]+'-'+ts[6:8]+' '+ts[8:10]+':'+ts[10:12]
+                    dataset.append(dict(ts_code=k,trade_time=stamp,open=row[1],close=row[2],high=row[3],
+                                        low=row[4],vol=float(row[5])*unit,amount=float(row[pos])*money))
+                valid=normalize(dataset,k,d,b)
+                if valid:
+                    return valid
+    return {}

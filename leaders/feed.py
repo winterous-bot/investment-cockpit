@@ -117,3 +117,15 @@ def public_bars(k,d):
         if time[:10].replace('-','')==d:
             out.append(dict(ts_code=k,trade_time=time,open=o,close=c,high=h,low=l,vol=float(v)*100,amount=a))
     return out
+
+
+def tencent_bars(k,d):
+    """5-minute history with independent checks of trade sizes and notional units."""
+    from urllib.request import Request,urlopen
+    symbol,exchange=k.split('.')
+    ticker=exchange.lower()+symbol
+    url='https://web.ifzq.gtimg.cn/appstock/app/kline/mkline?param='+ticker+',m5,,240'
+    req=Request(url,headers={'Referer':'https://gu.qq.com/','User-Agent':'Mozilla/5.0'})
+    with urlopen(req,timeout=6) as res:
+        data=json.loads(res.read(1000000))['data'][ticker]['m5']
+    return [r for r in data if str(r[0]).startswith(d)]
